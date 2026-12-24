@@ -80,16 +80,16 @@
       margin-bottom: 14px;
       display: flex; align-items: center; gap: 16px;
     }
-    .hero-icon { font-size: 2.6rem; line-height: 1; flex-shrink: 0; }
+    .hero-icon { font-size: 2.9rem; line-height: 1; flex-shrink: 0; }
     .hero-main { flex: 1; min-width: 0; }
-    .hero-title { font-size: 1.05rem; font-weight: 700; }
-    .hero-desc { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .hero-title { font-size: 1.3rem; font-weight: 700; }
+    .hero-desc { font-size: 0.95rem; color: var(--muted); margin-top: 3px; }
     .rain-badge {
       flex-shrink: 0; text-align: center; padding: 8px 12px; border-radius: 14px;
       background: rgba(167,139,250,0.12); border: 1px solid rgba(167,139,250,0.25);
     }
-    .rain-pct { font-size: 1.3rem; font-weight: 800; color: var(--pres); }
-    .rain-label { font-size: 0.62rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+    .rain-pct { font-size: 1.55rem; font-weight: 800; color: var(--pres); }
+    .rain-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
 
     /* Semáforo de condiciones para pintar */
     .paint-card {
@@ -100,14 +100,14 @@
     .paint-card.ok { border-left-color: var(--paint-ok); }
     .paint-card.warn { border-left-color: var(--paint-warn); }
     .paint-card.bad { border-left-color: var(--paint-bad); }
-    .paint-badge { font-size: 2rem; line-height: 1; flex-shrink: 0; }
+    .paint-badge { font-size: 2.3rem; line-height: 1; flex-shrink: 0; }
     .paint-main { flex: 1; min-width: 0; }
-    .paint-title { font-size: 0.98rem; font-weight: 700; }
-    .paint-desc { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .paint-title { font-size: 1.22rem; font-weight: 700; }
+    .paint-desc { font-size: 0.92rem; color: var(--muted); margin-top: 3px; }
 
     .status-bar {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 11px 16px; border-radius: 14px; margin-bottom: 14px; font-size: 0.8rem; color: var(--muted);
+      padding: 11px 16px; border-radius: 14px; margin-bottom: 14px; font-size: 0.9rem; color: var(--muted);
     }
     .bat-badge { font-weight: 700; padding: 4px 10px; border-radius: 8px; background: rgba(74, 222, 128, 0.12); color: var(--bat-ok); }
     .bat-badge.low { background: rgba(248, 113, 113, 0.12); color: var(--bat-low); }
@@ -115,10 +115,10 @@
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
     .mcard { padding: 16px; text-align: center; }
     .mcard.full { grid-column: span 2; }
-    .micon { font-size: 1.3rem; margin-bottom: 2px; }
-    .label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
-    .value { font-size: 2.3rem; font-weight: 800; margin: 4px 0; line-height: 1; }
-    .unit { font-size: 1rem; font-weight: 600; color: var(--muted); }
+    .micon { font-size: 1.4rem; margin-bottom: 2px; }
+    .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+    .value { font-size: 2.5rem; font-weight: 800; margin: 4px 0; line-height: 1; }
+    .unit { font-size: 1.1rem; font-weight: 600; color: var(--muted); }
 
     .c-temp { color: var(--temp); }
     .c-hum { color: var(--hum); }
@@ -304,19 +304,22 @@
     }
 
     function evaluarCondicionesPintura(tempC, humedad) {
+      // El punto de rocío se usa solo internamente para calcular el riesgo de
+      // que se forme humedad sobre la pieza; al papá del usuario se le explica
+      // en palabras simples, sin el término técnico.
       const rocio = calcularPuntoDeRocio(tempC, humedad);
       const margen = tempC - rocio;
       let nivel = 0;
       const razones = [];
 
-      if (humedad > 85) { nivel = Math.max(nivel, 2); razones.push(`humedad muy alta (${Math.round(humedad)}%)`); }
-      else if (humedad > 70) { nivel = Math.max(nivel, 1); razones.push(`humedad elevada (${Math.round(humedad)}%)`); }
+      if (humedad > 85) { nivel = Math.max(nivel, 2); razones.push(`humedad muy alta (${Math.round(humedad)}%), tardará mucho en secar`); }
+      else if (humedad > 70) { nivel = Math.max(nivel, 1); razones.push(`humedad algo alta (${Math.round(humedad)}%)`); }
 
-      if (margen < 1.5) { nivel = Math.max(nivel, 2); razones.push(`riesgo de condensación (margen ${margen.toFixed(1)}°C)`); }
-      else if (margen < 3) { nivel = Math.max(nivel, 1); razones.push(`margen de rocío ajustado (${margen.toFixed(1)}°C)`); }
+      if (margen < 1.5) { nivel = Math.max(nivel, 2); razones.push("riesgo de que la pieza se humedezca y arruine la pintura"); }
+      else if (margen < 3) { nivel = Math.max(nivel, 1); razones.push("puede empezar a humedecerse la pieza"); }
 
-      if (tempC < 12 || tempC > 32) { nivel = Math.max(nivel, 2); razones.push(`temperatura fuera de rango (${tempC.toFixed(1)}°C)`); }
-      else if (tempC < 18 || tempC > 28) { nivel = Math.max(nivel, 1); razones.push(`temperatura marginal (${tempC.toFixed(1)}°C)`); }
+      if (tempC < 12 || tempC > 32) { nivel = Math.max(nivel, 2); razones.push(`hace mucho frío o calor (${tempC.toFixed(1)}°C)`); }
+      else if (tempC < 18 || tempC > 28) { nivel = Math.max(nivel, 1); razones.push(`temperatura no ideal (${tempC.toFixed(1)}°C)`); }
 
       const niveles = [
         { badge: "🟢", titulo: "Buenas condiciones para pintar", clase: "ok" },
@@ -324,9 +327,7 @@
         { badge: "🔴", titulo: "No recomendado para pintar", clase: "bad" }
       ];
       const info = niveles[nivel];
-      const desc = razones.length
-        ? razones.join(" · ") + ` · rocío ${rocio.toFixed(1)}°C`
-        : `Punto de rocío: ${rocio.toFixed(1)}°C · margen ${margen.toFixed(1)}°C`;
+      const desc = razones.length ? razones.join(" · ") : "Temperatura y humedad en buen rango";
 
       return { ...info, desc };
     }
