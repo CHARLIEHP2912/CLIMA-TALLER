@@ -4,11 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Estación Taller Madero</title>
-  <!-- Configuración para que parezca App al agregar a pantalla de inicio -->
   <meta name="theme-color" content="#0f172a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <!-- Librería Chart.js ligera desde CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
@@ -50,7 +48,7 @@
 
     .chart-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
     .chart-title { font-size: 0.9rem; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
-    canvas { width: 100% !important; height: 210px !important; }
+    canvas { width: 100% !important; height: 190px !important; }
   </style>
 </head>
 <body>
@@ -83,13 +81,21 @@
     </div>
   </div>
 
+  <!-- 1. Gráfica de Temperatura -->
   <div class="chart-box">
-    <div class="chart-title">Historial Temperatura (°C) y Humedad (%)</div>
-    <canvas id="graficaClima"></canvas>
+    <div class="chart-title">Temperatura (°C)</div>
+    <canvas id="graficaTemp"></canvas>
   </div>
 
+  <!-- 2. Gráfica de Humedad -->
   <div class="chart-box">
-    <div class="chart-title">Tendencia de Presión (hPa)</div>
+    <div class="chart-title">Humedad Relativa (%)</div>
+    <canvas id="graficaHum"></canvas>
+  </div>
+
+  <!-- 3. Gráfica de Presión -->
+  <div class="chart-box">
+    <div class="chart-title">Presión Atmosférica (hPa)</div>
     <canvas id="graficaPresion"></canvas>
   </div>
 
@@ -98,15 +104,25 @@
     // Pega aquí tu URL de Google Apps Script terminada en /exec
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx2ulhjGYOWROYH6xTbGA2wyBU2os2skNSNxAgwrZf3X2MJdpHC_g2wXdaPRdwBLV_7ig/exec";
 
-    let chartClima = null;
+    let chartTemp = null;
+    let chartHum = null;
     let chartPresion = null;
+
+    // Convierte fechas ISO o texto de Google Sheets a hora local limpia (HH:MM)
+    function formatearHora(fechaRaw) {
+      const f = new Date(fechaRaw);
+      if (!isNaN(f.getTime())) {
+        return f.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false });
+      }
+      const txt = String(fechaRaw);
+      return txt.includes(" ") ? txt.split(" ")[1].slice(0, 5) : txt;
+    }
 
     async function cargarDatos() {
       const lblAct = document.getElementById("ultima-act");
       lblAct.textContent = "Actualizando...";
 
       try {
-        // Hacemos petición GET con ?accion=leer
         const respuesta = await fetch(SCRIPT_URL + "?accion=leer");
         const datos = await respuesta.json();
 
@@ -115,7 +131,6 @@
           return;
         }
 
-        // El último registro es el más reciente
         const ultimo = datos[datos.length - 1];
 
         // Actualizar números grandes
@@ -123,10 +138,9 @@
         document.getElementById("val-hum").textContent = Math.round(ultimo.hum);
         document.getElementById("val-pres").textContent = Math.round(ultimo.pres);
 
-        // Formatear fecha/hora de última actualización
-        const fechaTexto = String(ultimo.fecha);
-        const horaCorta = fechaTexto.includes(" ") ? fechaTexto.split(" ")[1].slice(0, 5) : fechaTexto;
-        lblAct.textContent = "Última lectura: " + fechaTexto;
+        // Actualizar hora limpia en la barra de estado
+        const horaUltima = formatearHora(ultimo.fecha);
+        lblAct.textContent = "Última lectura: " + horaUltima + " hrs";
 
         // Actualizar batería
         const batEl = document.getElementById("bat-info");
@@ -138,14 +152,11 @@
           batEl.classList.remove("low");
         }
 
-        // Preparar etiquetas (solo HH:MM) y arreglos para gráficas
-        const etiquetas = datos.map(d => {
-          const f = String(d.fecha);
-          return f.includes(" ") ? f.split(" ")[1].slice(0, 5) : f;
-        });
-        const temps = datos.map(d => d.temp);
-        const hums = datos.map(d => d.hum);
-        const presiones = datos.map(d => d.pres);
+        // Datos limpios para las 3 gráficas
+        const etiquetas = datos.map(d => formatearHora(d.fecha));
+        const temps = datos.map(d => Number(d.temp));
+        const hums = datos.map(d => Number(d.hum));
+        const presiones = datos.map(d => Number(d.pres));
 
         dibujarGraficas(etiquetas, temps, hums, presiones);
 
@@ -155,49 +166,61 @@
       }
     }
 
-    function dibujarGraficas(etiquetas, temps, hums, presiones) {
-      const opcionesComunes = {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { labels: { color: '#cbd5e1', boxWidth: 12 } } },
-        scales: {
-          x: { ticks: { color: '#94a3b8', maxTicksLimit: 6 }, grid: { color: '#1e293b' } },
-          y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } }
+    function crearConfigGrafica(etiquetas, valores, etiquetaSerie, colorLinea, colorFondo) {
+      return {
+        type: "line",
+        data: {
+          labels: etiquetas,
+          datasets: [{
+            label: etiquetaSerie,
+            data: valores,
+            borderColor: colorLinea,
+            backgroundColor: colorFondo,
+            borderWidth: 2.5,
+            fill: true,
+            tension: 0.3,
+            pointRadius: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: {
+              ticks: { color: "#94a3b8", maxRotation: 0, autoSkip: true, maxTicksLimit: 6 },
+              grid: { color: "#1e293b" }
+            },
+            y: {
+              ticks: { color: "#94a3b8" },
+              grid: { color: "#1e293b" }
+            }
+          }
         }
       };
-
-      // Gráfica 1: Temperatura y Humedad
-      if (chartClima) chartClima.destroy();
-      const ctx1 = document.getElementById("graficaClima").getContext("2d");
-      chartClima = new Chart(ctx1, {
-        type: "line",
-        data: {
-          labels: etiquetas,
-          datasets: [
-            { label: "Temp (°C)", data: temps, borderColor: "#fb923c", backgroundColor: "#fb923c", tension: 0.3, pointRadius: 2 },
-            { label: "Humedad (%)", data: hums, borderColor: "#38bdf8", backgroundColor: "#38bdf8", tension: 0.3, pointRadius: 2 }
-          ]
-        },
-        options: opcionesComunes
-      });
-
-      // Gráfica 2: Presión Atmosférica
-      if (chartPresion) chartPresion.destroy();
-      const ctx2 = document.getElementById("graficaPresion").getContext("2d");
-      chartPresion = new Chart(ctx2, {
-        type: "line",
-        data: {
-          labels: etiquetas,
-          datasets: [
-            { label: "Presión (hPa)", data: presiones, borderColor: "#a78bfa", backgroundColor: "#a78bfa", tension: 0.3, pointRadius: 2 }
-          ]
-        },
-        options: opcionesComunes
-      });
     }
 
-    // Cargar automáticamente al abrir la página y refrescar cada 5 minutos
+    function dibujarGraficas(etiquetas, temps, hums, presiones) {
+      if (chartTemp) chartTemp.destroy();
+      chartTemp = new Chart(
+        document.getElementById("graficaTemp").getContext("2d"),
+        crearConfigGrafica(etiquetas, temps, "Temp (°C)", "#fb923c", "rgba(251, 146, 60, 0.12)")
+      );
+
+      if (chartHum) chartHum.destroy();
+      chartHum = new Chart(
+        document.getElementById("graficaHum").getContext("2d"),
+        crearConfigGrafica(etiquetas, hums, "Humedad (%)", "#38bdf8", "rgba(56, 189, 248, 0.12)")
+      );
+
+      if (chartPresion) chartPresion.destroy();
+      chartPresion = new Chart(
+        document.getElementById("graficaPresion").getContext("2d"),
+        crearConfigGrafica(etiquetas, presiones, "Presión (hPa)", "#a78bfa", "rgba(167, 139, 250, 0.12)")
+      );
+    }
+
     cargarDatos();
     setInterval(cargarDatos, 300000);
   </script>
