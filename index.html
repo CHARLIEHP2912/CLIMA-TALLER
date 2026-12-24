@@ -199,34 +199,59 @@
     }
 
     // --- Predicción de lluvia por tendencia barométrica ---
+    // Pondera la tendencia de presión según cuánto historial hay disponible (0-3h).
+    // Con poco historial, el peso de la tendencia baja y la humedad (dato instantáneo
+    // y confiable) sostiene la estimación, evitando que una lectura con poco contexto
+    // dispare un resultado exagerado.
+    function promedioVentana(datos, idxCentro, campo, radio) {
+      let suma = 0, cnt = 0;
+      for (let i = Math.max(0, idxCentro - radio); i <= Math.min(datos.length - 1, idxCentro + radio); i++) {
+        suma += Number(datos[i][campo]);
+        cnt++;
+      }
+      return suma / cnt;
+    }
+
     function predecirLluvia(datos) {
-      const ahora = datos[datos.length - 1];
+      const n = datos.length;
+      const ahora = datos[n - 1];
       const fechaAhora = new Date(ahora.fecha);
-      const presAhora = Number(ahora.pres);
       const humAhora = Number(ahora.hum);
 
-      let referencia = datos[0];
       const objetivo = fechaAhora.getTime() - 3 * 60 * 60 * 1000;
-      for (let i = datos.length - 1; i >= 0; i--) {
-        const f = new Date(datos[i].fecha).getTime();
-        referencia = datos[i];
-        if (f <= objetivo) break;
+      let idxRef = 0;
+      for (let i = n - 1; i >= 0; i--) {
+        if (new Date(datos[i].fecha).getTime() <= objetivo) { idxRef = i; break; }
       }
-      const horasDif = Math.max(0.25, (fechaAhora - new Date(referencia.fecha)) / 3600000);
-      const deltaCrudo = presAhora - Number(referencia.pres);
-      const deltaP3h = deltaCrudo * (3 / horasDif);
+      const horasDif = Math.max(0, (fechaAhora - new Date(datos[idxRef].fecha)) / 3600000);
 
-      let score = 10;
-      if (deltaP3h <= -4.5) score += 55;
-      else if (deltaP3h <= -1.5) score += 35;
-      else if (deltaP3h < 1.5) score += 5;
-      else if (deltaP3h < 4.5) score -= 5;
-      else score -= 10;
+      // Suaviza ruido del sensor promediando puntos cercanos (en vez de una sola lectura)
+      const presAhora = promedioVentana(datos, n - 1, "pres", 2);
+      const presRef = promedioVentana(datos, idxRef, "pres", 1);
+      const deltaCrudo = presAhora - presRef;
 
-      if (humAhora >= 85) score += 30;
-      else if (humAhora >= 70) score += 18;
-      else if (humAhora >= 55) score += 8;
+      // Confianza en la tendencia: 0 con minutos de historial, 1 con 3h o más
+      const confianza = Math.min(1, horasDif / 3);
 
+      // Extrapola a "equivalente en 3h" pero acotado a un rango físicamente realista,
+      // para que una lectura puntual con poco historial no se dispare sin control
+      let deltaP3h = horasDif > 0.05 ? deltaCrudo * (3 / horasDif) : deltaCrudo;
+      deltaP3h = Math.max(-15, Math.min(15, deltaP3h));
+
+      let scoreTendencia = 0;
+      if (deltaP3h <= -4.5) scoreTendencia = 55;
+      else if (deltaP3h <= -1.5) scoreTendencia = 35;
+      else if (deltaP3h < 1.5) scoreTendencia = 5;
+      else if (deltaP3h < 4.5) scoreTendencia = -5;
+      else scoreTendencia = -10;
+
+      let scoreHumedad = 0;
+      if (humAhora >= 85) scoreHumedad = 30;
+      else if (humAhora >= 70) scoreHumedad = 18;
+      else if (humAhora >= 55) scoreHumedad = 8;
+
+      // La tendencia pesa según cuánto historial hay; la humedad siempre cuenta completa
+      let score = 10 + scoreTendencia * confianza + scoreHumedad;
       score = Math.min(95, Math.max(3, Math.round(score)));
 
       let icono, titulo, desc;
@@ -234,6 +259,9 @@
       else if (score < 45) { icono = "⛅"; titulo = "Parcialmente nublado"; desc = "Posible nubosidad, sin cambios bruscos"; }
       else if (score < 70) { icono = "🌧️"; titulo = "Lluvia probable"; desc = "Presión en descenso + humedad alta"; }
       else { icono = "⛈️"; titulo = "Lluvia o tormenta probable"; desc = "Caída fuerte de presión"; }
+
+      const confiable = horasDif >= 2;
+      if (!confiable) desc += ` · histórico limitado (${horasDif.toFixed(1)}h de 3h)`;
 
       return { score, icono, titulo, desc };
     }
