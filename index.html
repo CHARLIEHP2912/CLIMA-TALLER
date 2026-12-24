@@ -26,6 +26,9 @@
       --pres: #a78bfa;
       --bat-ok: #4ade80;
       --bat-low: #f87171;
+      --paint-ok: #4ade80;
+      --paint-warn: #facc15;
+      --paint-bad: #f87171;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -88,6 +91,20 @@
     .rain-pct { font-size: 1.3rem; font-weight: 800; color: var(--pres); }
     .rain-label { font-size: 0.62rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
 
+    /* Semáforo de condiciones para pintar */
+    .paint-card {
+      display: flex; align-items: center; gap: 14px; padding: 16px;
+      margin-bottom: 14px; border-left: 4px solid var(--muted);
+      transition: border-color 0.3s ease;
+    }
+    .paint-card.ok { border-left-color: var(--paint-ok); }
+    .paint-card.warn { border-left-color: var(--paint-warn); }
+    .paint-card.bad { border-left-color: var(--paint-bad); }
+    .paint-badge { font-size: 2rem; line-height: 1; flex-shrink: 0; }
+    .paint-main { flex: 1; min-width: 0; }
+    .paint-title { font-size: 0.98rem; font-weight: 700; }
+    .paint-desc { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+
     .status-bar {
       display: flex; justify-content: space-between; align-items: center;
       padding: 11px 16px; border-radius: 14px; margin-bottom: 14px; font-size: 0.8rem; color: var(--muted);
@@ -140,6 +157,15 @@
     <div class="rain-badge">
       <div class="rain-pct" id="rain-pct">--%</div>
       <div class="rain-label">Prob. lluvia</div>
+    </div>
+  </div>
+
+  <!-- Semáforo de condiciones para pintar -->
+  <div class="card paint-card" id="paint-card">
+    <div class="paint-badge" id="paint-badge">🟢</div>
+    <div class="paint-main">
+      <div class="paint-title" id="paint-title">Evaluando…</div>
+      <div class="paint-desc" id="paint-desc">—</div>
     </div>
   </div>
 
@@ -266,6 +292,45 @@
       return { score, icono, titulo, desc };
     }
 
+    // --- Semáforo de condiciones para pintar ---
+    // Usa reglas típicas de pintura automotriz: humedad relativa, temperatura ambiente
+    // y margen frente al punto de rocío (riesgo de condensación sobre la pieza).
+    // Nota: se usa la temperatura ambiente como referencia de la superficie; si la
+    // pieza está expuesta al sol o muy fría por el ambiente, el margen real puede variar.
+    function calcularPuntoDeRocio(tempC, humedad) {
+      const a = 17.27, b = 237.7;
+      const alpha = (a * tempC) / (b + tempC) + Math.log(humedad / 100);
+      return (b * alpha) / (a - alpha);
+    }
+
+    function evaluarCondicionesPintura(tempC, humedad) {
+      const rocio = calcularPuntoDeRocio(tempC, humedad);
+      const margen = tempC - rocio;
+      let nivel = 0;
+      const razones = [];
+
+      if (humedad > 85) { nivel = Math.max(nivel, 2); razones.push(`humedad muy alta (${Math.round(humedad)}%)`); }
+      else if (humedad > 70) { nivel = Math.max(nivel, 1); razones.push(`humedad elevada (${Math.round(humedad)}%)`); }
+
+      if (margen < 1.5) { nivel = Math.max(nivel, 2); razones.push(`riesgo de condensación (margen ${margen.toFixed(1)}°C)`); }
+      else if (margen < 3) { nivel = Math.max(nivel, 1); razones.push(`margen de rocío ajustado (${margen.toFixed(1)}°C)`); }
+
+      if (tempC < 12 || tempC > 32) { nivel = Math.max(nivel, 2); razones.push(`temperatura fuera de rango (${tempC.toFixed(1)}°C)`); }
+      else if (tempC < 18 || tempC > 28) { nivel = Math.max(nivel, 1); razones.push(`temperatura marginal (${tempC.toFixed(1)}°C)`); }
+
+      const niveles = [
+        { badge: "🟢", titulo: "Buenas condiciones para pintar", clase: "ok" },
+        { badge: "🟡", titulo: "Precaución", clase: "warn" },
+        { badge: "🔴", titulo: "No recomendado para pintar", clase: "bad" }
+      ];
+      const info = niveles[nivel];
+      const desc = razones.length
+        ? razones.join(" · ") + ` · rocío ${rocio.toFixed(1)}°C`
+        : `Punto de rocío: ${rocio.toFixed(1)}°C · margen ${margen.toFixed(1)}°C`;
+
+      return { ...info, desc };
+    }
+
     async function cargarDatos() {
       const btn = document.getElementById("btn-refresh");
       const lblAct = document.getElementById("ultima-act");
@@ -305,6 +370,15 @@
         document.getElementById("hero-title").textContent = pred.titulo;
         document.getElementById("hero-desc").textContent = pred.desc;
         document.getElementById("rain-pct").textContent = pred.score + "%";
+
+        // Semáforo de condiciones para pintar
+        const pintura = evaluarCondicionesPintura(Number(ultimo.temp), Number(ultimo.hum));
+        const paintCard = document.getElementById("paint-card");
+        paintCard.classList.remove("ok", "warn", "bad");
+        paintCard.classList.add(pintura.clase);
+        document.getElementById("paint-badge").textContent = pintura.badge;
+        document.getElementById("paint-title").textContent = pintura.titulo;
+        document.getElementById("paint-desc").textContent = pintura.desc;
 
         const etiquetas = datos.map(d => formatearHora(d.fecha));
         const temps = datos.map(d => Number(d.temp));
